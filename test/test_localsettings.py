@@ -157,6 +157,29 @@ class LocalSettingsTest(unittest.TestCase):
 		self.assertEqual(self._called, ['com.victronenergy.settings', '/Settings/' + details['group'] + '/' + details['setting'],
 						{'Default': 103.0, 'Text': '103.0', 'Min': 2.0, 'Max': 1002.0, 'Value': 103}])
 
+	def test_set_value_outside_int32_creates_signal(self):
+		self.assertEqual(0, self._add_setting('g', 'i', 0, 'i', 0, 0))
+
+		monitor = VeDbusItemImport(
+			self._dbus,
+			'com.victronenergy.settings',
+			'/Settings/g/i',
+			eventCallback=self._call_me,
+			createsignal=True)
+
+		for value in [2**31, -2**31 - 1]:
+			self._called = []
+			self.assertEqual(0, self.set_value('g/i', dbus.Int64(value)))
+
+			# manually iterate the mainloop
+			main_context = GLib.MainContext.default()
+			while main_context.pending():
+				main_context.iteration(False)
+
+			self.assertEqual(self.get_value('g/i'), value)
+			self.assertEqual(self._called, ['com.victronenergy.settings', '/Settings/g/i',
+							{'Value': value, 'Text': str(value)}])
+
 	def test_adding_new_settings_with_underscore_fails(self):
 		testsets = {
 			'start-group-with-underscore-fails': {'group': '_g', 'setting': 's', 'value': 100, 'type': 'i', 'min': 0, 'max': 0},
